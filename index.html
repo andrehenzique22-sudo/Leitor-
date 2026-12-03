@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Meu Leitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--tx:#e8eaf0;--mut:#8b93a5;--ac:#7c5cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif}
+body{padding-bottom:env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.danger{color:#ff7b7b}
+button:disabled{opacity:.5}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding-top:env(safe-area-inset-top)}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+h1{font-size:19px;margin:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;padding:12px;color:var(--mut);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--tx);border-bottom-color:var(--ac)}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:16px}
+@media(min-width:600px){#grid{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.cover{aspect-ratio:3/4;background:#222 center/cover no-repeat;width:100%}
+.meta{padding:8px 10px}
+.meta b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta span{font-size:12px;color:var(--mut)}
+.empty{padding:40px 24px;text-align:center;color:var(--mut);line-height:1.5}
+.bar{display:flex;gap:8px;padding:12px 16px}
+.bar input,.bar select{flex:1;min-width:0}
+input[type=text],input[type=url],select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font:inherit}
+.res{display:flex;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.res img{width:56px;height:80px;object-fit:cover;border-radius:6px;background:#222;flex:none}
+.res b{display:block;font-size:15px}
+.res small{color:var(--mut)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:20}
+.sheet.on{display:flex}
+.sheet .box{background:var(--card);width:100%;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.box h2{margin:0 0 12px;font-size:17px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.row{display:flex;gap:8px;margin-top:14px}
+.row>*{flex:1}
+.chap{display:flex;justify-content:space-between;gap:8px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.chap small{color:var(--mut);white-space:nowrap}
+.chap.cur{color:var(--ac);font-weight:600}
+.desc{font-size:13px;color:var(--mut);line-height:1.5;max-height:7.5em;overflow:auto;margin:8px 0}
+.note{font-size:12px;color:var(--mut);line-height:1.5}
+#reader{position:fixed;inset:0;background:#000;overflow-y:auto;display:none;z-index:10}
+#reader.on{display:block}
+#rbar{position:fixed;top:0;left:0;right:0;z-index:12;background:rgba(15,17,21,.95);display:flex;gap:8px;align-items:center;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));transition:transform .2s}
+#rbar.hide{transform:translateY(-110%)}
+#rbar .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pages img{display:block;width:100%;height:auto;min-height:300px;background:#111}
+#rfoot{display:flex;gap:10px;padding:20px 12px 40px}
+#rfoot button{flex:1}
+#prog{position:fixed;left:0;bottom:0;height:3px;background:var(--ac);width:0;z-index:13}
+#msg{position:fixed;left:12px;right:12px;bottom:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;z-index:40;display:none;font-size:14px;line-height:1.4}
+#dl{position:fixed;left:10px;right:10px;bottom:10px;z-index:30;background:var(--card);border:1px solid var(--ac);border-radius:14px;padding:12px;display:none}
+#dl b{display:block;font-size:14px;margin-bottom:4px}
+#dl small{color:var(--mut);display:block;margin-bottom:8px}
+progress{width:100%;height:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <h1>📚 Meu Leitor</h1>
+    <button id="btnSet">⚙️</button>
+  </div>
+  <div class="tabs">
+    <button id="tabLib" class="on">Biblioteca</button>
+    <button id="tabSearch">Buscar</button>
+  </div>
+</header>
+
+<!-- Biblioteca -->
+<section id="viewLib">
+  <div class="bar"><button id="btnAdd" style="flex:1">+ Importar arquivo (.cbz / .zip)</button></div>
+  <div id="grid"></div>
+  <div id="empty" class="empty" style="display:none">
+    Sua biblioteca está vazia.<br>Use a aba <b>Buscar</b> para baixar uma obra completa do MangaDex, ou importe um arquivo seu.
+  </div>
+</section>
+
+<!-- Buscar -->
+<section id="viewSearch" style="display:none">
+  <div class="bar">
+    <input type="text" id="q" placeholder="Nome da obra" enterkeyhint="search">
+    <select id="lang" style="max-width:110px">
+      <option value="pt-br">PT-BR</option>
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="es-la">Español (LA)</option>
+    </select>
+  </div>
+  <div class="bar" style="padding-top:0"><button class="pri" id="btnSearch" style="flex:1">Buscar</button></div>
+  <div id="results"></div>
+</section>
+
+<!-- Detalhe da obra do MangaDex -->
+<div class="sheet" id="shDetail"><div class="box">
+  <h2 id="dTitle"></h2>
+  <div class="note" id="dInfo"></div>
+  <div class="desc" id="dDesc"></div>
+  <div class="row">
+    <button id="dClose">Fechar</button>
+    <button class="pri" id="dGo" disabled>Baixar tudo</button>
+  </div>
+  <p class="note">Mantenha o app aberto e a tela ligada durante o download. Se for interrompido, é só tocar de novo: o que já foi baixado não é repetido.</p>
+</div></div>
+
+<!-- Importar -->
+<div class="sheet" id="shImport"><div class="box">
+  <h2>Importar obra</h2>
+  <label>Adicionar em</label>
+  <select id="selWork"></select>
+  <div id="newWrap">
+    <label>Título da nova obra</label>
+    <input type="text" id="inTitle" placeholder="Ex.: Nome da obra">
+  </div>
+  <label>Arquivos (.cbz / .zip)</label>
+  <input type="file" id="inFiles" multiple accept=".cbz,.zip,application/zip,application/x-cbz">
+  <progress id="pg" value="0" max="1" style="display:none;margin-top:10px"></progress>
+  <div id="pgTxt" class="note" style="margin-top:6px"></div>
+  <div class="row">
+    <button id="impCancel">Fechar</button>
+    <button class="pri" id="impGo">Importar</button>
+  </div>
+  <p class="note">ZIP com <b>pastas</b> (uma por capítulo) vira vários capítulos de uma vez. ZIP <b>sem pastas</b> vira 1 capítulo com o nome do arquivo.</p>
+</div></div>
+
+<!-- Obra da biblioteca -->
+<div class="sheet" id="shWork"><div class="box">
+  <h2 id="wTitle"></h2>
+  <div class="row" style="margin-top:0">
+    <button class="pri" id="wContinue">Continuar</button>
+    <button class="danger" id="wDelete">Excluir</button>
+  </div>
+  <div class="row"><button id="wUpdate" style="display:none">Buscar capítulos novos</button></div>
+  <div id="wChaps" style="margin-top:10px"></div>
+  <div class="row"><button id="wClose">Fechar</button></div>
+</div></div>
+
+<!-- Configurações -->
+<div class="sheet" id="shSet"><div class="box">
+  <h2>Configurações</h2>
+  <label>Qualidade das imagens</label>
+  <select id="setQ">
+    <option value="data">Original (maior, mais nítida)</option>
+    <option value="saver">Economia de dados (menor)</option>
+  </select>
+  <label>Proxy (só se o MangaDex bloquear o acesso direto)</label>
+  <input type="url" id="setProxy" placeholder="https://seu-worker.workers.dev">
+  <div class="row"><button id="setTest">Testar conexão</button></div>
+  <div id="testOut" class="note" style="margin-top:10px"></div>
+  <div id="storOut" class="note" style="margin-top:10px"></div>
+  <div class="row"><button id="setClose" class="pri">Salvar e fechar</button></div>
+</div></div>
+
+<!-- Leitor -->
+<div id="reader">
+  <div id="rbar">
+    <button id="rBack">←</button>
+    <div class="t" id="rTitle"></div>
+    <button id="rList">☰</button>
+  </div>
+  <div id="pages"></div>
+  <div id="rfoot"><button id="rPrev">← Anterior</button><button class="pri" id="rNext">Próximo →</button></div>
+</div>
+<div id="prog"></div>
+
+<div id="dl">
+  <b id="dlTitle"></b>
+  <small id="dlTxt"></small>
+  <progress id="dlPg" value="0" max="1"></progress>
+  <div class="row"><button id="dlCancel">Cancelar</button></div>
+</div>
+<div id="msg"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad = (n, l = 4) => String(n).padStart(l, '0');
+const IMG = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
+const API = 'https://api.mangadex.org';
+const RATINGS = ['safe', 'suggestive', 'erotica', 'pornographic'];
+
+/* ---------- preferências ---------- */
+const P = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } },
+  set(k, v) { try { localStorage.setItem(k, v) } catch {} }
+};
+
+let db = null, works = [], cur = null, curCh = 0, urls = [];
+
+function toast(t, ms = 4000) {
+  const m = $('#msg'); m.textContent = t; m.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = 'none', ms);
+}
+
+/* ---------- IndexedDB ---------- */
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('manhwa-reader', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('works', {keyPath: 'id'});
+      d.createObjectStore('pages', {keyPath: 'key'});
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const tx = (st, mode = 'readonly') => db.transaction(st, mode);
+const done = t => new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const saveWork = w => { const t = tx('works', 'readwrite'); t.objectStore('works').put(w); return done(t); };
+async function loadWorks() {
+  works = await reqP(tx('works').objectStore('works').getAll());
+  works.sort((a, b) => b.updated - a.updated);
+}
+async function chapterPages(w, ch) {
+  const range = IDBKeyRange.bound(`${w.id}:${pad(ch)}:`, `${w.id}:${pad(ch)}:￿`);
+  return reqP(tx('pages').objectStore('pages').getAll(range));
+}
+async function putChapter(w, idx, blobs) {
+  const t = tx('pages', 'readwrite');
+  const st = t.objectStore('pages');
+  blobs.forEach((b, i) => st.put({key: `${w.id}:${pad(idx)}:${pad(i)}`, blob: b}));
+  await done(t);
+}
+
+/* ---------- navegação por abas ---------- */
+function showTab(n) {
+  $('#viewLib').style.display = n === 'lib' ? '' : 'none';
+  $('#viewSearch').style.display = n === 'search' ? '' : 'none';
+  $('#tabLib').classList.toggle('on', n === 'lib');
+  $('#tabSearch').classList.toggle('on', n === 'search');
+}
+$('#tabLib').onclick = () => showTab('lib');
+$('#tabSearch').onclick = () => showTab('search');
+
+/* ---------- biblioteca ---------- */
+function render() {
+  const g = $('#grid'); g.innerHTML = '';
+  $('#empty').style.display = works.length ? 'none' : 'block';
+  for (const w of works) {
+    const c = document.createElement('div'); c.className = 'card';
+    const cv = document.createElement('div'); cv.className = 'cover';
+    if (w.cover) cv.style.backgroundImage = `url(${URL.createObjectURL(w.cover)})`;
+    const read = (w.progress?.ch ?? -1) + 1;
+    c.append(cv);
+    const m = document.createElement('div'); m.className = 'meta';
+    m.innerHTML = `<b></b><span>${w.chapters.length} cap. · lido ${Math.min(read, w.chapters.length)}</span>`;
+    m.querySelector('b').textContent = w.title;
+    c.append(m); c.onclick = () => openWork(w); g.append(c);
+  }
+  const sel = $('#selWork');
+  sel.innerHTML = '<option value="">➕ Nova obra</option>' + works.map(w => `<option value="${w.id}">${esc(w.title)}</option>`).join('');
+  $('#newWrap').style.display = sel.value ? 'none' : 'block';
+}
+$('#selWork').onchange = () => { $('#newWrap').style.display = $('#selWork').value ? 'none' : 'block'; };
+
+/* ================= MangaDex ================= */
+const lastCall = {api: 0, home: 0};
+async function pace(kind, ms) {
+  const w = lastCall[kind] + ms - Date.now();
+  if (w > 0) await sleep(w);
+  lastCall[kind] = Date.now();
+}
+function proxied(url) {
+  const base = (P.get('proxy', '') || '').trim().replace(/\/?(\?.*)?$/, '');
+  return base + '/?url=' + encodeURIComponent(url);
+}
+async function rawFetch(url, opts) {
+  try { return await fetch(url, opts); }
+  catch (e) {
+    if (!(P.get('proxy', '') || '').trim()) {
+      const err = new Error('O MangaDex bloqueou o acesso direto do navegador. Em ⚙️ Configurações, toque em "Testar conexão" e veja como configurar o proxy.');
+      err.cors = true; throw err;
+    }
+    return await fetch(proxied(url), opts);
+  }
+}
+async function mfetch(url, opts = {}, tries = 4) {
+  let lastErr;
+  for (let a = 0; a < tries; a++) {
+    let r;
+    try { r = await rawFetch(url, opts); }
+    catch (e) { if (e.cors) throw e; lastErr = e; await sleep(800 * (a + 1)); continue; }
+    if (r.status === 429) {
+      const ts = +r.headers.get('x-ratelimit-retry-after');
+      const wait = ts ? Math.min(Math.max(ts - Date.now() / 1000, 1), 90) : 5 + a * 3;
+      await sleep(wait * 1000); continue;
+    }
+    if (r.status >= 500 && a < tries - 1) { await sleep(1000 * (a + 1)); continue; }
+    return r;
+  }
+  throw lastErr || new Error('Falhou após várias tentativas.');
+}
+function qs(p) {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(p)) {
+    if (Array.isArray(v)) v.forEach(x => u.append(k + '[]', x));
+    else if (v != null) u.append(k, v);
+  }
+  return u.toString();
+}
+async function api(path, params = {}) {
+  await pace('api', 300);
+  const r = await mfetch(`${API}${path}?${qs(params)}`);
+  if (!r.ok) throw new Error(`MangaDex respondeu ${r.status}.`);
+  return r.json();
+}
+const pickTitle = o => o?.en || o?.['ja-ro'] || Object.values(o || {})[0] || 'Sem título';
+function mangaInfo(m) {
+  const cr = m.relationships?.find(r => r.type === 'cover_art');
+  const f = cr?.attributes?.fileName;
+  return {
+    id: m.id,
+    title: pickTitle(m.attributes.title),
+    desc: m.attributes.description?.['pt-br'] || m.attributes.description?.en || '',
+    year: m.attributes.year, status: m.attributes.status,
+    cover: f ? `https://uploads.mangadex.org/covers/${m.id}/${f}.256.jpg` : ''
+  };
+}
+async function searchManga(title, lang) {
+  const j = await api('/manga', {
+    title, limit: 24, includes: ['cover_art'],
+    availableTranslatedLanguage: [lang], contentRating: RATINGS,
+    'order[relevance]': 'desc'
+  });
+  return j.data.map(mangaInfo);
+}
+const chName = a => {
+  const n = a.chapter ? 'Cap. ' + a.chapter : 'Oneshot';
+  return a.title ? `${n} — ${a.title}` : n;
+};
+async function listChapters(id, lang, onProgress) {
+  let off = 0, total = 1; const seen = new Set(), out = [];
+  while (off < total) {
+    const j = await api(`/manga/${id}/feed`, {
+      translatedLanguage: [lang], contentRating: RATINGS,
+      'order[chapter]': 'asc', limit: 500, offset: off,
+      includeExternalUrl: 0, includeEmptyPages: 0
+    });
+    total = j.total; off += j.limit || 500;
+    for (const c of j.data) {
+      const a = c.attributes;
+      if (!a.pages || a.externalUrl) continue;
+      const key = a.chapter != null ? 'n' + a.chapter : 'i' + c.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({id: c.id, name: chName(a)});
+    }
+    onProgress?.(Math.min(off, total), total);
+  }
+  return out;
+}
+
+/* ---- busca (UI) ---- */
+let detail = null;
+$('#lang').value = P.get('lang', 'pt-br');
+$('#btnSearch').onclick = doSearch;
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+async function doSearch() {
+  const q = $('#q').value.trim(); if (!q) return;
+  const lang = $('#lang').value; P.set('lang', lang);
+  const box = $('#results');
+  box.innerHTML = '<div class="empty">Buscando…</div>';
+  try {
+    const items = await searchManga(q, lang);
+    box.innerHTML = '';
+    if (!items.length) { box.innerHTML = '<div class="empty">Nada encontrado neste idioma. Tente outro nome ou idioma.</div>'; return; }
+    for (const m of items) {
+      const d = document.createElement('div'); d.className = 'res';
+      d.innerHTML = `<img alt="" loading="lazy" src="${esc(m.cover)}"><div><b>${esc(m.title)}</b><small>${esc([m.year, m.status].filter(Boolean).join(' · '))}</small></div>`;
+      d.onclick = () => openDetail(m, lang);
+      box.append(d);
+    }
+  } catch (e) { box.innerHTML = ''; toast(e.message, 8000); }
+}
+async function openDetail(m, lang) {
+  detail = {m, lang};
+  $('#dTitle').textContent = m.title;
+  $('#dDesc').textContent = m.desc || 'Sem descrição.';
+  $('#dInfo').textContent = 'Contando capítulos…';
+  const btn = $('#dGo'); btn.disabled = true;
+  $('#shDetail').classList.add('on');
+  const have = works.find(w => w.mdId === m.id && w.lang === lang);
+  try {
+    const j = await api(`/manga/${m.id}/feed`, {translatedLanguage: [lang], contentRating: RATINGS, limit: 1, includeExternalUrl: 0, includeEmptyPages: 0});
+    if (!j.total) { $('#dInfo').textContent = 'Sem capítulos legíveis neste idioma.'; return; }
+    $('#dInfo').textContent = `Cerca de ${j.total} capítulos publicados (versões repetidas são descartadas no download).`;
+    btn.textContent = have ? 'Buscar capítulos novos' : 'Baixar tudo';
+    btn.disabled = false;
+  } catch (e) { $('#dInfo').textContent = e.message; }
+}
+$('#dClose').onclick = () => $('#shDetail').classList.remove('on');
+$('#dGo').onclick = () => {
+  $('#shDetail').classList.remove('on');
+  downloadManga({id: detail.m.id, title: detail.m.title, cover: detail.m.cover}, detail.lang);
+};
+
+/* ---- download em lote ---- */
+const dl = {cancel: false, running: false};
+$('#dlCancel').onclick = () => { dl.cancel = true; $('#dlTxt').textContent = 'Cancelando após a página atual…'; };
+async function getBlob(url) {
+  const r = await mfetch(url);
+  if (!r.ok) throw new Error('Imagem não baixou (' + r.status + ').');
+  const b = await r.blob();
+  if (b.type && b.type.startsWith('image/')) return b;
+  const ext = (url.split('.').pop() || 'jpeg').toLowerCase().replace('jpg', 'jpeg');
+  return new Blob([b], {type: 'image/' + ext});
+}
+async function downloadManga(m, lang) {
+  if (dl.running) return toast('Já existe um download em andamento.');
+  dl.running = true; dl.cancel = false;
+  const box = $('#dl'), pg = $('#dlPg'), txt = $('#dlTxt');
+  $('#dlTitle').textContent = m.title; box.style.display = 'block';
+  pg.removeAttribute('value'); txt.textContent = 'Listando capítulos…';
+  let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  let w = works.find(x => x.mdId === m.id && x.lang === lang);
+  let added = 0;
+  try {
+    const list = await listChapters(m.id, lang, (a, b) => txt.textContent = `Listando capítulos… ${a}/${b}`);
+    const have = new Set((w?.chapters || []).map(c => c.mdId));
+    const todo = list.filter(c => !have.has(c.id));
+    if (!todo.length) { toast(w ? 'Nada novo para baixar.' : 'Nenhum capítulo disponível.'); return; }
+    if (!w) {
+      w = {id: Date.now().toString(36), title: m.title, cover: null, chapters: [], progress: null, updated: Date.now(), mdId: m.id, lang};
+      if (m.cover) { try { w.cover = await getBlob(m.cover); } catch {} }
+    }
+    const saver = P.get('quality', 'data') === 'saver';
+    for (let c = 0; c < todo.length; c++) {
+      if (dl.cancel) break;
+      const ch = todo[c];
+      pg.max = todo.length; pg.value = c;
+      txt.textContent = `Capítulo ${c + 1} de ${todo.length} · ${ch.name}`;
+      await pace('home', 1700);
+      const r = await mfetch(`${API}/at-home/server/${ch.id}`);
+      if (!r.ok) throw new Error(`Servidor de imagens respondeu ${r.status}.`);
+      const meta = await r.json();
+      const files = saver ? meta.chapter.dataSaver : meta.chapter.data;
+      const base = `${meta.baseUrl}/${saver ? 'data-saver' : 'data'}/${meta.chapter.hash}/`;
+      const blobs = new Array(files.length); let k = 0, ok = 0;
+      await Promise.all([0, 1, 2].map(async () => {
+        while (k < files.length && !dl.cancel) {
+          const i = k++;
+          blobs[i] = await getBlob(base + files[i]);
+          ok++;
+          txt.textContent = `Capítulo ${c + 1} de ${todo.length} · página ${ok}/${files.length}`;
+        }
+      }));
+      if (dl.cancel) break;
+      const idx = w.chapters.length;
+      await putChapter(w, idx, blobs);
+      if (!w.cover && blobs[0]) w.cover = blobs[0];
+      w.chapters.push({name: ch.name, count: blobs.length, mdId: ch.id});
+      w.updated = Date.now();
+      await saveWork(w);
+      added++;
+    }
+    toast(dl.cancel ? `Cancelado. ${added} capítulos salvos.` : `Pronto! ${added} capítulos baixados.`, 6000);
+  } catch (e) {
+    console.error(e);
+    toast('Parou: ' + (e.message || e) + (added ? ` (${added} capítulos já salvos)` : ''), 9000);
+  } finally {
+    dl.running = false; box.style.display = 'none';
+    try { await wake?.release(); } catch {}
+    await loadWorks(); render();
+  }
+}
+
+/* ================= Importação de arquivos ================= */
+$('#btnAdd').onclick = () => $('#shImport').classList.add('on');
+$('#impCancel').onclick = () => $('#shImport').classList.remove('on');
+async function readZip(file) {
+  if (typeof JSZip === 'undefined') throw new Error('Biblioteca de ZIP não carregou. Verifique a internet e recarregue.');
+  const zip = await JSZip.loadAsync(file);
+  const groups = new Map();
+  zip.forEach((path, entry) => {
+    if (entry.dir || !IMG.test(path) || /(^|\/)__MACOSX\//.test(path)) return;
+    const i = path.lastIndexOf('/'), dir = i >= 0 ? path.slice(0, i) : '';
+    if (!groups.has(dir)) groups.set(dir, []);
+    groups.get(dir).push({path, entry});
+  });
+  const base = file.name.replace(/\.(cbz|zip)$/i, '');
+  const out = [];
+  for (const [dir, list] of groups) {
+    list.sort((a, b) => collator.compare(a.path, b.path));
+    out.push({name: dir ? dir.split('/').pop() : base, dir, list});
+  }
+  out.sort((a, b) => collator.compare(a.dir || a.name, b.dir || b.name));
+  return out;
+}
+$('#impGo').onclick = async () => {
+  const files = [...$('#inFiles').files].sort((a, b) => collator.compare(a.name, b.name));
+  if (!files.length) return toast('Escolha pelo menos um arquivo.');
+  let w = works.find(x => x.id === $('#selWork').value);
+  if (!w) {
+    const title = $('#inTitle').value.trim() || files[0].name.replace(/\.(cbz|zip)$/i, '');
+    w = {id: Date.now().toString(36), title, cover: null, chapters: [], progress: null, updated: Date.now()};
+  }
+  const pg = $('#pg'), txt = $('#pgTxt'); pg.style.display = 'block'; $('#impGo').disabled = true;
+  try {
+    for (let f = 0; f < files.length; f++) {
+      txt.textContent = `Lendo ${files[f].name} (${f + 1}/${files.length})…`;
+      const chs = await readZip(files[f]);
+      for (const ch of chs) {
+        const idx = w.chapters.length, blobs = [];
+        for (let i = 0; i < ch.list.length; i++) {
+          let b = await ch.list[i].entry.async('blob');
+          if (!b.type) b = new Blob([b], {type: 'image/' + ch.list[i].path.split('.').pop().toLowerCase().replace('jpg', 'jpeg')});
+          blobs.push(b);
+          pg.value = (f + (i + 1) / ch.list.length) / files.length;
+          txt.textContent = `${w.title} — ${ch.name} (${i + 1}/${ch.list.length})`;
+        }
+        await putChapter(w, idx, blobs);
+        if (!w.cover && blobs[0]) w.cover = blobs[0];
+        w.chapters.push({name: ch.name, count: blobs.length});
+        w.updated = Date.now();
+        await saveWork(w);
+      }
+    }
+    await loadWorks(); render();
+    toast(`Pronto! "${w.title}" tem ${w.chapters.length} capítulos.`);
+    $('#shImport').classList.remove('on'); $('#inFiles').value = ''; $('#inTitle').value = '';
+  } catch (e) { console.error(e); toast('Erro ao importar: ' + (e.message || e), 7000); }
+  finally { $('#impGo').disabled = false; pg.style.display = 'none'; txt.textContent = ''; }
+};
+
+/* ================= Tela da obra ================= */
+function openWork(w) {
+  cur = w; $('#wTitle').textContent = w.title;
+  $('#wUpdate').style.display = w.mdId ? '' : 'none';
+  const box = $('#wChaps'); box.innerHTML = '';
+  w.chapters.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'chap' + (w.progress?.ch === i ? ' cur' : '');
+    d.innerHTML = '<span></span><small>' + c.count + ' págs</small>';
+    d.firstChild.textContent = c.name;
+    d.onclick = () => { $('#shWork').classList.remove('on'); openReader(w, i, 0); };
+    box.append(d);
+  });
+  $('#shWork').classList.add('on');
+}
+$('#wClose').onclick = () => $('#shWork').classList.remove('on');
+$('#wContinue').onclick = () => { $('#shWork').classList.remove('on'); openReader(cur, cur.progress?.ch ?? 0, cur.progress?.ratio ?? 0); };
+$('#wUpdate').onclick = () => { $('#shWork').classList.remove('on'); downloadManga({id: cur.mdId, title: cur.title}, cur.lang); };
+$('#wDelete').onclick = async () => {
+  if (!confirm('Excluir esta obra do app?')) return;
+  const t = tx(['works', 'pages'], 'readwrite');
+  t.objectStore('works').delete(cur.id);
+  t.objectStore('pages').delete(IDBKeyRange.bound(cur.id + ':', cur.id + ':￿'));
+  await done(t); await loadWorks(); render(); $('#shWork').classList.remove('on');
+};
+
+/* ================= Leitor ================= */
+const R = $('#reader');
+async function openReader(w, ch, ratio) {
+  const wasOpen = R.classList.contains('on');
+  cur = w; curCh = ch;
+  urls.forEach(URL.revokeObjectURL); urls = [];
+  const pages = await chapterPages(w, ch);
+  const box = $('#pages'); box.innerHTML = '';
+  for (const p of pages) {
+    const im = new Image(); const u = URL.createObjectURL(p.blob); urls.push(u);
+    im.src = u; im.loading = 'lazy'; box.append(im);
+  }
+  $('#rTitle').textContent = `${w.title} · ${w.chapters[ch].name}`;
+  $('#rPrev').disabled = ch <= 0;
+  $('#rNext').textContent = ch >= w.chapters.length - 1 ? 'Fim' : 'Próximo →';
+  $('#rNext').disabled = ch >= w.chapters.length - 1;
+  R.classList.add('on'); $('#rbar').classList.add('hide');
+  if (!wasOpen) history.pushState({reader: 1}, '');
+  R.scrollTop = 0;
+  if (ratio > 0) setTimeout(() => { R.scrollTop = ratio * (R.scrollHeight - R.clientHeight); }, 400);
+  saveProgress();
+}
+function closeReader() {
+  R.classList.remove('on'); $('#prog').style.width = '0';
+  loadWorks().then(render);
+}
+window.addEventListener('popstate', () => { if (R.classList.contains('on')) closeReader(); });
+let st;
+function saveProgress() {
+  if (!cur) return;
+  const max = R.scrollHeight - R.clientHeight;
+  const ratio = max > 0 ? R.scrollTop / max : 0;
+  $('#prog').style.width = (ratio * 100) + '%';
+  clearTimeout(st);
+  st = setTimeout(() => { cur.progress = {ch: curCh, ratio}; cur.updated = Date.now(); saveWork(cur).catch(() => {}); }, 500);
+}
+R.addEventListener('scroll', saveProgress, {passive: true});
+$('#pages').addEventListener('click', () => $('#rbar').classList.toggle('hide'));
+$('#rBack').onclick = () => history.back();
+$('#rPrev').onclick = () => openReader(cur, curCh - 1, 0);
+$('#rNext').onclick = () => openReader(cur, curCh + 1, 0);
+$('#rList').onclick = () => { const w = cur; history.back(); setTimeout(() => openWork(w), 50); };
+
+/* ================= Configurações ================= */
+$('#btnSet').onclick = async () => {
+  $('#setQ').value = P.get('quality', 'data');
+  $('#setProxy').value = P.get('proxy', '');
+  $('#testOut').textContent = '';
+  try {
+    const e = await navigator.storage.estimate();
+    $('#storOut').textContent = `Espaço usado pelo app: ${(e.usage / 1048576).toFixed(0)} MB de ${(e.quota / 1048576).toFixed(0)} MB disponíveis.`;
+  } catch { $('#storOut').textContent = ''; }
+  $('#shSet').classList.add('on');
+};
+$('#setClose').onclick = () => {
+  P.set('quality', $('#setQ').value); P.set('proxy', $('#setProxy').value.trim());
+  $('#shSet').classList.remove('on');
+};
+$('#setTest').onclick = async () => {
+  const out = $('#testOut'); P.set('proxy', $('#setProxy').value.trim());
+  out.textContent = 'Testando acesso direto…';
+  let direct = false;
+  try { const r = await fetch(API + '/ping'); direct = r.ok; } catch {}
+  if (direct) { out.textContent = '✅ Acesso direto funciona. Não precisa de proxy.'; return; }
+  if (!(P.get('proxy', '') || '').trim()) {
+    out.textContent = '❌ O MangaDex bloqueou o acesso direto. Configure um proxy gratuito (Cloudflare Worker com o arquivo worker.js) e cole o endereço dele acima.';
+    return;
+  }
+  out.textContent = 'Acesso direto bloqueado. Testando o proxy…';
+  try { const r = await fetch(proxied(API + '/ping')); out.textContent = r.ok ? '✅ Proxy funcionando.' : '❌ O proxy respondeu ' + r.status + '.'; }
+  catch { out.textContent = '❌ Não consegui falar com o proxy. Confira o endereço.'; }
+};
+
+/* ================= Início ================= */
+(async () => {
+  try {
+    db = await openDB(); await loadWorks(); render();
+    navigator.storage?.persist?.();
+  } catch (e) {
+    $('#empty').style.display = 'block';
+    $('#empty').textContent = 'Armazenamento local indisponível neste navegador/modo: ' + e.message;
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
